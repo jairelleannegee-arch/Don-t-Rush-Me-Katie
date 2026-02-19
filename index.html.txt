@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Connect 4 Neon Cyber Ultimate</title>
+<style>
+body{
+    margin:0;
+    font-family:Orbitron, sans-serif;
+    background:black;
+    color:#00ffff;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+}
+
+h1{
+    margin-top:15px;
+    text-shadow:0 0 20px #00ffff;
+}
+
+.controls{
+    margin:6px;
+}
+
+#board{
+    display:grid;
+    grid-template-columns:repeat(7,75px);
+    grid-template-rows:repeat(6,75px);
+    gap:10px;
+    background:#111;
+    padding:15px;
+    border-radius:20px;
+    box-shadow:0 0 30px #00ffff;
+    margin-top:20px;
+}
+
+.cell{
+    width:75px;
+    height:75px;
+    background:#222;
+    border-radius:50%;
+    cursor:pointer;
+    transition:transform .2s ease;
+    box-shadow:0 0 10px #00ffff inset;
+}
+
+.cell:hover{
+    transform:scale(1.1);
+    box-shadow:0 0 25px #00ffff;
+}
+
+.red{
+    background:#ff00ff;
+    box-shadow:0 0 20px #ff00ff;
+    animation:drop .4s ease;
+}
+
+.yellow{
+    background:#00ffff;
+    box-shadow:0 0 20px #00ffff;
+    animation:drop .4s ease;
+}
+
+@keyframes drop{
+    0%{transform:translateY(-80px);opacity:0;}
+    100%{transform:translateY(0);opacity:1;}
+}
+
+.winFlash{
+    animation:flash .6s infinite alternate;
+}
+
+@keyframes flash{
+    from{box-shadow:0 0 10px white;}
+    to{box-shadow:0 0 35px yellow;}
+}
+
+@keyframes shake{
+    0%{transform:translateX(0);}
+    25%{transform:translateX(-6px);}
+    50%{transform:translateX(6px);}
+    75%{transform:translateX(-6px);}
+    100%{transform:translateX(0);}
+}
+
+button, select, input{
+    margin:4px;
+    padding:6px 10px;
+    border-radius:20px;
+    border:none;
+    background:#00ffff;
+    font-weight:bold;
+    cursor:pointer;
+}
+
+#leaderboard{
+    margin-top:15px;
+    background:#111;
+    padding:10px;
+    border-radius:15px;
+    box-shadow:0 0 15px #00ffff;
+    width:260px;
+}
+
+#videoOverlay{
+    position:fixed;
+    top:0;left:0;
+    width:100%;height:100%;
+    background:rgba(0,0,0,0.9);
+    display:none;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+}
+
+#videoOverlay video{
+    width:60%;
+    border-radius:20px;
+    box-shadow:0 0 30px #ff00ff;
+}
+</style>
+</head>
+<body>
+
+<h1>⚡ CONNECT 4 NEON CYBER ⚡</h1>
+
+<div class="controls">
+Player 1: <input id="p1" placeholder="Player 1">
+Player 2: <input id="p2" placeholder="Player 2 / AI">
+</div>
+
+<div class="controls">
+Mode:
+<select id="mode">
+<option value="multi">Multiplayer</option>
+<option value="ai">VS AI</option>
+</select>
+
+Difficulty:
+<select id="difficulty">
+<option value="easy">Easy</option>
+<option value="medium">Medium</option>
+<option value="hard">Hard</option>
+</select>
+</div>
+
+<div class="controls">
+🎵 Music <button onclick="toggleMusic()">On / Off</button>
+<button onclick="restartGame()">Restart</button>
+</div>
+
+<div id="board"></div>
+
+<div id="leaderboard">
+<h3>🏆 Leaderboard (Top 5)</h3>
+<ol id="leaderList"></ol>
+</div>
+
+<div id="videoOverlay">
+<video id="winVideo" controls></video>
+<button onclick="closeVideo()">Continue</button>
+</div>
+
+<audio id="bgMusic" loop>
+<source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" type="audio/mp3">
+</audio>
+
+<script>
+const ROWS=6, COLS=7;
+let board=[], currentPlayer="red";
+let gameActive=true;
+let leaderboard=JSON.parse(localStorage.getItem("cyberLeaderboard"))||[];
+let p1Videos = ["p1video1.mp4","p1video2.mp4"];
+let p2Videos = ["p2video1.mp4","p2video2.mp4"];
+let winningCells=[];
+
+function createBoard(){
+    board=[];
+    winningCells=[];
+    const boardEl=document.getElementById("board");
+    boardEl.style.animation="";
+    boardEl.innerHTML="";
+    for(let r=0;r<ROWS;r++){
+        board[r]=[];
+        for(let c=0;c<COLS;c++){
+            board[r][c]="";
+            const cell=document.createElement("div");
+            cell.className="cell";
+            cell.onclick=()=>handleMove(c);
+            boardEl.appendChild(cell);
+        }
+    }
+}
+createBoard();
+
+function handleMove(col){
+    if(!gameActive) return;
+    if(!drop(col)) return;
+    if(document.getElementById("mode").value==="ai" && currentPlayer==="yellow"){
+        setTimeout(aiMove,400);
+    }
+}
+
+function drop(col){
+    for(let r=ROWS-1;r>=0;r--){
+        if(board[r][col]===""){
+            board[r][col]=currentPlayer;
+            updateUI();
+            if(checkWin(r,col)){ winGame(); }
+            currentPlayer=currentPlayer==="red"?"yellow":"red";
+            return true;
+        }
+    }
+    return false;
+}
+
+function updateUI(){
+    const cells=document.querySelectorAll(".cell");
+    cells.forEach((cell,i)=>{
+        let r=Math.floor(i/COLS);
+        let c=i%COLS;
+        cell.className="cell";
+        if(board[r][c]) cell.classList.add(board[r][c]);
+    });
+}
+
+function checkDir(r,c,dr,dc){
+    let count=0;
+    let temp=[];
+    for(let i=-3;i<=3;i++){
+        let row=r+dr*i, col=c+dc*i;
+        if(row>=0&&row<ROWS&&col>=0&&col<COLS&&board[row][col]===currentPlayer){
+            count++;
+            temp.push([row,col]);
+            if(count===4){ winningCells=temp.slice(-4); return true; }
+        } else{ count=0; temp=[]; }
+    }
+    return false;
+}
+
+function checkWin(r,c){
+    return checkDir(r,c,0,1)||checkDir(r,c,1,0)||checkDir(r,c,1,1)||checkDir(r,c,1,-1);
+}
+
+function winGame(){
+    gameActive=false;
+    highlightWin();
+    setTimeout(playRandomVideo,600);
+}
+
+function highlightWin(){
+    const cells=document.querySelectorAll(".cell");
+    winningCells.forEach(([r,c])=>{
+        cells[r*COLS+c].classList.add("winFlash");
+    });
+    document.getElementById("board").style.animation="shake .4s";
+    saveWinner();
+}
+
+function saveWinner(){
+    const name=currentPlayer==="red"?
+        document.getElementById("p1").value||"Player 1":
+        document.getElementById("p2").value||"Player 2";
+    leaderboard.push(name);
+    leaderboard=leaderboard.slice(-5);
+    localStorage.setItem("cyberLeaderboard",JSON.stringify(leaderboard));
+    renderLeaderboard();
+}
+
+function renderLeaderboard(){
+    const list=document.getElementById("leaderList");
+    list.innerHTML="";
+    leaderboard.slice().reverse().forEach(n=>{
+        const li=document.createElement("li");
+        li.innerText=n;
+        list.appendChild(li);
+    });
+}
+renderLeaderboard();
+
+function aiMove(){
+    let available=[];
+    for(let c=0;c<COLS;c++){ if(board[0][c]==="") available.push(c); }
+    let col=available[Math.floor(Math.random()*available.length)];
+    drop(col);
+}
+
+function playRandomVideo(){
+    let vids=currentPlayer==="red"?p1Videos:p2Videos;
+    if(vids.length===0){ gameActive=true; return; }
+    const video=document.getElementById("winVideo");
+    video.src=vids[Math.floor(Math.random()*vids.length)];
+    video.load();
+    document.getElementById("videoOverlay").style.display="flex";
+    video.play();
+}
+
+function closeVideo(){
+    document.getElementById("videoOverlay").style.display="none";
+    gameActive=true;
+}
+
+function restartGame(){
+    currentPlayer="red";
+    gameActive=true;
+    createBoard();
+}
+
+function toggleMusic(){
+    const music=document.getElementById("bgMusic");
+    music.paused?music.play():music.pause();
+}
+</script>
+
+</body>
+</html>
